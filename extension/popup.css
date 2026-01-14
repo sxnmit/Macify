@@ -1,0 +1,249 @@
+/* Macify Popup Styles - Modern & Polished */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  width: 320px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: #f5f7fa;
+  overflow: hidden;
+}
+
+.popup-container {
+  background: white;
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Header Section */
+.popup-header {
+  background: linear-gradient(135deg, #7b001f 0%, #9d0026 100%);
+  color: white;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+
+.header-text {
+  flex: 1;
+  text-align: right;
+}
+
+.popup-header h1 {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 2px 0;
+  letter-spacing: -0.5px;
+  text-align: right;
+}
+
+.subtitle {
+  font-size: 11px;
+  opacity: 0.95;
+  font-weight: 400;
+  margin: 0;
+  text-align: right;
+}
+
+/* Content Section */
+.popup-content {
+  padding: 20px 16px;
+  background: white;
+  display: none;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.popup-content.active {
+  display: block;
+}
+
+.section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #6b7280;
+  margin-bottom: 12px;
+}
+
+/* Button Group */
+.button-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Navigation Buttons */
+.nav-button {
+  width: 100%;
+  padding: 10px 12px;
+  background: white;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  text-align: left;
+  font-family: inherit;
+  position: relative;
+  overflow: hidden;
+}
+
+.nav-button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  transition: left 0.5s;
+}
+
+.nav-button:hover::before {
+  left: 100%;
+}
+
+.nav-button:hover {
+  border-color: #7b001f;
+  background: linear-gradient(135deg, #fff5f7 0%, #ffffff 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(123, 0, 31, 0.15);
+}
+
+.nav-button:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 6px rgba(123, 0, 31, 0.1);
+}
+
+.button-icon {
+  font-size: 18px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.button-text {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1f2937;
+  line-height: 1.3;
+}
+
+.nav-button:hover .button-text {
+  color: #7b001f;
+}
+
+/* Main Menu Buttons */
+.main-button {
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-radius: 12px;
+  gap: 14px;
+}
+
+.main-button .button-icon {
+  font-size: 22px;
+  width: 26px;
+  height: 26px;
+}
+
+.main-button .button-text {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.button-arrow {
+  font-size: 16px;
+  color: #9ca3af;
+  transition: all 0.2s;
+}
+
+.nav-button:hover .button-arrow {
+  color: #7b001f;
+  transform: translateX(2px);
+}
+
+/* View Header with Back Button */
+.view-header {
+  margin-bottom: 16px;
+}
+
+.back-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 0;
+  margin-bottom: 12px;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+
+.back-button:hover {
+  color: #7b001f;
+}
+
+.back-arrow {
+  font-size: 14px;
+  transition: transform 0.2s;
+}
+
+.back-button:hover .back-arrow {
+  transform: translateX(-2px);
+}
+
+/* Smooth animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.popup-content {
+  animation: fadeIn 0.3s ease-out;
+}
+
+.nav-button:nth-child(1) {
+  animation: fadeIn 0.3s ease-out 0.1s both;
+}
+
+.nav-button:nth-child(2) {
+  animation: fadeIn 0.3s ease-out 0.15s both;
+}
+
+.nav-button:nth-child(3) {
+  animation: fadeIn 0.3s ease-out 0.2s both;
+}
