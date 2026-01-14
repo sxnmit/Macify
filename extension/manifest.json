@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Macify",
+  "version": "0.0.1",
+  "description": "Macify extension scaffold",
+  "permissions": [
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.oscarplusmcmaster.ca/*",
+    "https://www.csprd.mcmaster.ca/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/logo-16.png",
+      "32": "icons/logo-32.png",
+      "34": "icons/logo-34.png",
+      "48": "icons/logo-48.png",
+      "128": "icons/logo-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/logo-16.png",
+    "32": "icons/logo-32.png",
+    "34": "icons/logo-34.png",
+    "48": "icons/logo-48.png",
+    "128": "icons/logo-128.png"
+  }
+}
