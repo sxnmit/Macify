@@ -10,4 +10,4 @@
 
 ## Current Status
 
-Empty extension with no logic. Ready to build from scratch.
+Extension has basic navigation shortcuts that work with OscarPLUS. Currently the extension is only active on OscarPLUS and Mosaic thanks to our background script. 
