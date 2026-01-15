@@ -1,6 +1,6 @@
 # Macify
 
-**McMaster Online Assistant**
+**McMaster Online Assistant - Prototype 1**
 
 ## Installation
 
