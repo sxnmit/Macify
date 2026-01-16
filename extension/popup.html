@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Macify</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+  <div class="popup-container">
+    <header class="popup-header">
+      <img src="icons/logo.png" alt="Macify Logo" class="logo">
+      <div class="header-text">
+        <h1>Macify</h1>
+        <p class="subtitle">McMaster Platform Assistant</p>
+      </div>
+    </header>
+
+    <!-- Main Menu View (shown when on allowed sites) -->
+    <div id="main-menu" class="popup-content view">
+      <div class="section-title">What would you like to do?</div>
+      <div class="button-group">
+        <button id="shortcuts-btn" class="nav-button main-button">
+          <span class="button-icon">⌨️</span>
+          <span class="button-text">Shortcuts</span>
+          <span class="button-arrow">→</span>
+        </button>
+        <button id="visit-site-btn" class="nav-button main-button">
+          <span class="button-icon">🌐</span>
+          <span class="button-text">Visit Our Site</span>
+          <span class="button-arrow">→</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation View (shown when NOT on allowed sites) -->
+    <div id="navigation-view" class="popup-content view">
+      <div class="section-title">Go to McMaster Platform</div>
+      <div class="button-group">
+        <button id="go-to-oscar-btn" class="nav-button main-button">
+          <span class="button-icon">🎓</span>
+          <span class="button-text">OSCARplus</span>
+          <span class="button-arrow">→</span>
+        </button>
+        <button id="go-to-mosaic-btn" class="nav-button main-button">
+          <span class="button-icon">📚</span>
+          <span class="button-text">Mosaic</span>
+          <span class="button-arrow">→</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Shortcuts View -->
+    <div id="shortcuts-view" class="popup-content view">
+      <div class="view-header">
+        <button id="back-btn" class="back-button">
+          <span class="back-arrow">←</span>
+          <span>Back</span>
+        </button>
+        <div class="section-title">Quick Navigation</div>
+      </div>
+      <div class="button-group">
+        <button id="job-board-btn" class="nav-button">
+          <span class="button-icon">💼</span>
+          <span class="button-text">Job Board</span>
+        </button>
+        <button id="events-btn" class="nav-button">
+          <span class="button-icon">📅</span>
+          <span class="button-text">Events</span>
+        </button>
+        <button id="engagement-opportunities-btn" class="nav-button">
+          <span class="button-icon">🌟</span>
+          <span class="button-text">Engagement Opportunities</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+
+</html>
