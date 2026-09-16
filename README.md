@@ -19,6 +19,19 @@ services — instead of hunting through each site's own nested menus.
   between the popup and the in-page palette (`chrome.storage.local`).
 - **Keyboard-first** — arrow keys to move, Enter to go, Esc to close, in both
   surfaces.
+- **Record your own shortcuts** — Mosaic doesn't have real deep links (every page
+  is the same URL with different content swapped in after a click), so there's
+  nothing to hardcode. Instead, hit "⏺ Record" in the command palette, click
+  through to wherever you want (e.g. Enrollment → Class Search), then Stop and
+  name it. Macify remembers the labels you clicked, not a URL, and re-clicks
+  them the same way next time. Recorded shortcuts show up in "My Shortcuts" in
+  both the popup and the palette, right alongside the built-in ones.
+
+  Replay is deliberately conservative since this runs on pages with real
+  enrollment/financial actions: it only ever re-clicks the exact elements you
+  recorded, aborts instead of guessing if a label match is missing or
+  ambiguous, and narrates every click with a visible toast rather than running
+  silently in the background.
 
 ## Installation
 
@@ -45,25 +58,40 @@ changes needed.
 
 We only link to stable, top-level URLs. Mosaic's PeopleSoft pages use
 session-specific deep links that break across logins, so avoid hardcoding a URL
-copied from mid-session Mosaic navigation.
+copied from mid-session Mosaic navigation — use the recorder instead (see above).
 
 ## Project structure
 
 ```
 extension/
   manifest.json    Extension config, host permissions, content script matches
-  shortcuts.js     Shared shortcut registry (data only)
+  shortcuts.js     Shared built-in shortcut registry (data only)
   fuzzy.js         Shared fuzzy search/ranking used by both surfaces
+  recorder.js      DOM helpers: describe a clicked element, re-find it later by
+                   label (used by both recording and replay)
   popup.js/html/css   Toolbar popup UI
-  content.js       In-page command palette (shadow DOM, Ctrl/Cmd+K, floating launcher)
+  content.js       In-page command palette + record/replay engine (shadow DOM,
+                   Ctrl/Cmd+K, floating launcher, recorder bar)
 ```
+
+## How replay survives page reloads
+
+Recording and replay state live in `chrome.storage.local`, not JS variables,
+because a Mosaic-style postback click causes a full page reload that tears
+down and re-injects the content script. Each click during recording is
+persisted immediately; on replay, the step index is advanced *before* the
+click fires, so if a reload interrupts mid-click, the next injection picks up
+exactly where it left off rather than repeating a step.
 
 ## Status
 
 Prototype. The core navigation experience — searchable popup, in-page command
-palette, recents — is implemented and tested against local fixtures (Chrome's
-Mosaic/OSCARplus pages require McMaster SSO, which isn't reachable from an
-automated test environment, so verify on the live sites before relying on it for a
-demo). Ideas for where this could go next: pulling a student's real Mosaic
-timetable into the popup, highlighting new co-op postings since your last visit,
-or an options page for adding personal shortcuts without editing code.
+palette, recents, and the record/replay engine — is implemented and tested,
+including against a local fixture server that mimics Mosaic's same-URL
+postback navigation (real Mosaic/OSCARplus pages require McMaster SSO, which
+isn't reachable from an automated test environment, so verify on the live
+sites before relying on this for a demo — in particular, confirm recorded
+labels stay stable across a real login session). Ideas for where this could go
+next: pulling a student's real Mosaic timetable into the popup, highlighting
+new co-op postings since your last visit, or letting students export/share
+recorded shortcuts with classmates.

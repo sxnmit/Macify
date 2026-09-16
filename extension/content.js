@@ -1,21 +1,45 @@
 // In-page command palette for McMaster sites Macify is active on.
 // Opens with Ctrl/Cmd+K or the floating launcher button, and lets students
 // jump straight to a shortcut without hunting through nested site menus.
+//
+// Sites like Mosaic (PeopleSoft) don't expose real deep links - clicking a
+// menu item POSTs back to the same URL and swaps in new content, so there's
+// no URL to hardcode. To handle that, this also supports "recorded"
+// shortcuts: watch the student click through to a page once, remember the
+// labels they clicked, and re-click the same labels on request. Replay only
+// ever reproduces exactly what was recorded (exact-match, abort on any
+// ambiguity) and narrates each click with a visible toast, since this can
+// run on pages with real enrollment/financial actions.
 (function () {
   if (window.__macifyInjected) return;
   window.__macifyInjected = true;
 
   const RECENTS_KEY = 'macifyRecentIds';
+  const CUSTOM_KEY = 'macifyCustomShortcuts';
+  const RECORDING_KEY = 'macifyRecording';
+  const REPLAY_KEY = 'macifyReplay';
   const MAX_RECENTS = 4;
 
-  const shortcuts = window.MACIFY_SHORTCUTS;
-  const shortcutsById = new Map(shortcuts.map((s) => [s.id, s]));
+  const MATCH_TIMEOUT_MS = 8000;
+  const MATCH_POLL_MS = 300;
+  const SETTLE_DEBOUNCE_MS = 400;
+  const SETTLE_MAX_MS = 4000;
+  const TOAST_BEFORE_CLICK_MS = 450;
+
+  const builtinShortcuts = window.MACIFY_SHORTCUTS;
   const fuzzy = window.MACIFY_FUZZY;
+  const recorder = window.MACIFY_RECORDER;
 
   let recentIds = [];
+  let customShortcuts = [];
   let visible = [];
   let selectedIndex = 0;
   let isOpen = false;
+
+  let activeRecording = null; // {active, host, steps}
+  let pendingSave = null; // {steps, host}
+  let activeReplay = null; // {shortcutId, host, label, steps, stepIndex}
+  let recordingClickHandler = null;
 
   const host = document.createElement('div');
   host.id = 'macify-palette-host';
@@ -72,7 +96,7 @@
       .search-row {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         padding: 14px 16px;
         border-bottom: 1px solid #eee;
         flex-shrink: 0;
@@ -84,12 +108,26 @@
         outline: none;
         font-size: 16px;
         color: #1f2937;
+        min-width: 0;
       }
       .hint {
         font-size: 11px;
         color: #9ca3af;
         white-space: nowrap;
       }
+      .record-btn {
+        border: none;
+        background: #f3f4f6;
+        color: #4b5563;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .record-btn:hover { background: #fde8ec; color: #7b001f; }
 
       .results { overflow-y: auto; padding: 6px 8px 10px; }
 
@@ -126,6 +164,71 @@
         font-size: 13px;
         color: #9ca3af;
       }
+
+      .recorder-bar {
+        position: fixed;
+        left: 20px;
+        bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #1f2937;
+        color: white;
+        padding: 10px 12px;
+        border-radius: 10px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        font-size: 12px;
+        z-index: 2147483002;
+        max-width: 380px;
+      }
+      .recorder-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #e11d48;
+        flex-shrink: 0;
+        animation: macify-pulse 1.2s ease-in-out infinite;
+      }
+      @keyframes macify-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+      .recorder-text { flex: 1; }
+      .recorder-stop, .recorder-save, .recorder-discard {
+        border: none;
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .recorder-stop:hover, .recorder-save:hover, .recorder-discard:hover { background: rgba(255, 255, 255, 0.3); }
+      .recorder-name-form { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+      .recorder-name-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        border-radius: 6px;
+        padding: 5px 8px;
+        font-size: 12px;
+        color: #1f2937;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 78px;
+        transform: translateX(-50%);
+        background: #1f2937;
+        color: white;
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-size: 12px;
+        z-index: 2147483003;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+        white-space: nowrap;
+      }
     </style>
 
     <button class="launcher" type="button" title="Open Macify (Ctrl/Cmd+K)">M</button>
@@ -134,12 +237,25 @@
         <div class="search-row">
           <span class="search-icon">🔎</span>
           <input class="search-input" type="text" placeholder="Search McMaster shortcuts…" autocomplete="off">
+          <button class="record-btn" type="button" title="Record a new shortcut on this page">⏺ Record</button>
           <span class="hint">Esc to close</span>
         </div>
         <div class="results" role="listbox"></div>
         <div class="empty-state" hidden>No shortcuts match your search.</div>
       </div>
     </div>
+
+    <div class="recorder-bar" hidden>
+      <span class="recorder-dot"></span>
+      <span class="recorder-text"></span>
+      <span class="recorder-name-form" hidden>
+        <input class="recorder-name-input" type="text" placeholder="Name this shortcut…">
+        <button class="recorder-save" type="button">Save</button>
+        <button class="recorder-discard" type="button">Discard</button>
+      </span>
+      <button class="recorder-stop" type="button">Stop</button>
+    </div>
+    <div class="toast" hidden></div>
   `;
 
   function mount() {
@@ -156,23 +272,41 @@
   const inputEl = shadow.querySelector('.search-input');
   const resultsEl = shadow.querySelector('.results');
   const emptyStateEl = shadow.querySelector('.empty-state');
+  const recordBtnEl = shadow.querySelector('.record-btn');
+
+  const recorderBarEl = shadow.querySelector('.recorder-bar');
+  const recorderTextEl = shadow.querySelector('.recorder-text');
+  const recorderStopEl = shadow.querySelector('.recorder-stop');
+  const recorderNameFormEl = shadow.querySelector('.recorder-name-form');
+  const recorderNameInputEl = shadow.querySelector('.recorder-name-input');
+  const recorderSaveEl = shadow.querySelector('.recorder-save');
+  const recorderDiscardEl = shadow.querySelector('.recorder-discard');
+  const toastEl = shadow.querySelector('.toast');
+
+  // ---- shortcut list (built-in + recorded) ----
+
+  function getAllShortcuts() {
+    return [...builtinShortcuts, ...customShortcuts];
+  }
 
   function shortcutFields(shortcut) {
     return [shortcut.label, shortcut.category, shortcut.description, ...shortcut.keywords];
   }
 
   function getRecents() {
-    return recentIds.map((id) => shortcutsById.get(id)).filter(Boolean);
+    const map = new Map(getAllShortcuts().map((s) => [s.id, s]));
+    return recentIds.map((id) => map.get(id)).filter(Boolean);
   }
 
   function computeVisible(query) {
+    const all = getAllShortcuts();
     if (!query.trim()) {
       const recents = getRecents();
       const recentIdSet = new Set(recents.map((s) => s.id));
-      const rest = shortcuts.filter((s) => !recentIdSet.has(s.id));
+      const rest = all.filter((s) => !recentIdSet.has(s.id));
       return [...recents.map((s) => ({ ...s, section: 'Recent' })), ...rest.map((s) => ({ ...s, section: s.category }))];
     }
-    return fuzzy.filter(query, shortcuts, shortcutFields).map((s) => ({ ...s, section: s.category }));
+    return fuzzy.filter(query, all, shortcutFields).map((s) => ({ ...s, section: s.category }));
   }
 
   function renderList() {
@@ -238,8 +372,12 @@
   function go(shortcut) {
     recentIds = [shortcut.id, ...recentIds.filter((id) => id !== shortcut.id)].slice(0, MAX_RECENTS);
     chrome.storage.local.set({ [RECENTS_KEY]: recentIds });
-    closePalette();
-    window.location.href = shortcut.url;
+    if (shortcut.steps) {
+      startReplay(shortcut);
+    } else {
+      closePalette();
+      window.location.href = shortcut.url;
+    }
   }
 
   function openPalette() {
@@ -291,7 +429,246 @@
     }
   });
 
-  chrome.storage.local.get([RECENTS_KEY], function (result) {
+  // ---- recording ----
+
+  function attachRecordingCapture() {
+    if (recordingClickHandler) return;
+    recordingClickHandler = function (event) {
+      if (event.target === host) return; // ignore clicks on our own UI
+      const interactive = recorder.findInteractiveAncestor(event.target);
+      if (!interactive) return;
+      const described = recorder.describeElement(interactive);
+      if (!described || !activeRecording) return;
+      activeRecording.steps.push(described);
+      chrome.storage.local.set({ [RECORDING_KEY]: activeRecording });
+      syncRecorderBarUI();
+    };
+    document.addEventListener('click', recordingClickHandler, true);
+  }
+
+  function detachRecordingCapture() {
+    if (!recordingClickHandler) return;
+    document.removeEventListener('click', recordingClickHandler, true);
+    recordingClickHandler = null;
+  }
+
+  function startRecording() {
+    if (activeRecording || activeReplay) return;
+    closePalette();
+    activeRecording = { active: true, host: location.hostname, startUrl: location.href, steps: [] };
+    chrome.storage.local.set({ [RECORDING_KEY]: activeRecording });
+    attachRecordingCapture();
+    syncRecorderBarUI();
+  }
+
+  function stopRecording() {
+    detachRecordingCapture();
+    const steps = activeRecording ? activeRecording.steps : [];
+    const startUrl = activeRecording ? activeRecording.startUrl : location.href;
+    activeRecording = null;
+    chrome.storage.local.remove(RECORDING_KEY);
+    if (steps.length) {
+      pendingSave = { steps, host: location.hostname, startUrl };
+    }
+    syncRecorderBarUI();
+  }
+
+  function discardRecording() {
+    pendingSave = null;
+    syncRecorderBarUI();
+  }
+
+  function saveRecording(rawName) {
+    if (!pendingSave) return;
+    const name = (rawName || '').trim();
+    if (!name) {
+      recorderNameInputEl.focus();
+      return;
+    }
+    const entry = {
+      id: 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      label: name,
+      description: pendingSave.steps.map((s) => s.text).join(' → '),
+      category: 'My Shortcuts',
+      keywords: [],
+      host: pendingSave.host,
+      startUrl: pendingSave.startUrl,
+      steps: pendingSave.steps
+    };
+    customShortcuts = [...customShortcuts, entry];
+    chrome.storage.local.set({ [CUSTOM_KEY]: customShortcuts });
+    pendingSave = null;
+    syncRecorderBarUI();
+  }
+
+  recordBtnEl.addEventListener('click', startRecording);
+  recorderDiscardEl.addEventListener('click', discardRecording);
+  recorderSaveEl.addEventListener('click', () => saveRecording(recorderNameInputEl.value));
+  recorderNameInputEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveRecording(recorderNameInputEl.value);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      discardRecording();
+    }
+  });
+
+  // ---- replay ----
+
+  function startReplay(shortcut) {
+    if (activeRecording || activeReplay) return;
+    closePalette();
+    const replayState = {
+      shortcutId: shortcut.id,
+      host: shortcut.host,
+      label: shortcut.label,
+      steps: shortcut.steps,
+      stepIndex: 0
+    };
+    // Always restart from exactly where the recording began, even if
+    // already on this host: a recorded step's target may only exist
+    // starting from that page (Mosaic's real "home" is a specific
+    // login/landing URL, not just the bare domain root), and re-running
+    // from an arbitrary page deeper in the site won't reliably match.
+    chrome.storage.local.set({ [REPLAY_KEY]: replayState }, function () {
+      window.location.href = shortcut.startUrl;
+    });
+  }
+
+  function runReplayStep() {
+    if (!activeReplay) return;
+    if (activeReplay.stepIndex >= activeReplay.steps.length) {
+      finishReplay(true);
+      return;
+    }
+    pollForMatch(activeReplay.steps[activeReplay.stepIndex], Date.now());
+  }
+
+  function pollForMatch(step, startedAt) {
+    if (!activeReplay) return; // cancelled
+    const el = recorder.findMatch(step, document);
+    if (el) {
+      clickReplayStep(el, step);
+      return;
+    }
+    if (Date.now() - startedAt > MATCH_TIMEOUT_MS) {
+      finishReplay(false, `Couldn't find "${step.text}" — stopped.`);
+      return;
+    }
+    setTimeout(() => pollForMatch(step, startedAt), MATCH_POLL_MS);
+  }
+
+  function clickReplayStep(el, step) {
+    showToast(`Clicking "${step.text}"…`, TOAST_BEFORE_CLICK_MS + 400);
+    setTimeout(() => {
+      if (!activeReplay) return; // cancelled while the toast was showing
+      // Advance before clicking, so a reload mid-click can't repeat this step.
+      activeReplay.stepIndex += 1;
+      chrome.storage.local.set({ [REPLAY_KEY]: activeReplay });
+      syncRecorderBarUI();
+      el.click();
+      waitForSettleThenContinue();
+    }, TOAST_BEFORE_CLICK_MS);
+  }
+
+  // After a click, either the page reloads (new content-script injection
+  // picks up REPLAY_KEY and continues on its own) or content updates in
+  // place (this waits for DOM mutations to settle, then continues here).
+  // The `finished` guard keeps the two paths from both firing in a still-
+  // live document.
+  function waitForSettleThenContinue() {
+    let finished = false;
+    let debounceTimer = null;
+    const observer = new MutationObserver(() => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(finalize, SETTLE_DEBOUNCE_MS);
+    });
+
+    function finalize() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(debounceTimer);
+      clearTimeout(maxTimer);
+      observer.disconnect();
+      if (!activeReplay) return; // cancelled, or page is navigating away
+      runReplayStep();
+    }
+
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+    debounceTimer = setTimeout(finalize, SETTLE_DEBOUNCE_MS);
+    const maxTimer = setTimeout(finalize, SETTLE_MAX_MS);
+  }
+
+  function finishReplay(success, message) {
+    chrome.storage.local.remove(REPLAY_KEY);
+    activeReplay = null;
+    showToast(success ? 'Done ✓' : message || 'Replay stopped.', success ? 1200 : 3500);
+    syncRecorderBarUI();
+  }
+
+  function cancelReplay() {
+    chrome.storage.local.remove(REPLAY_KEY);
+    activeReplay = null;
+    syncRecorderBarUI();
+  }
+
+  function showToast(text, duration) {
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => {
+      toastEl.hidden = true;
+    }, duration || 1500);
+  }
+
+  function syncRecorderBarUI() {
+    if (pendingSave) {
+      recorderBarEl.hidden = false;
+      recorderTextEl.textContent = `Recorded ${pendingSave.steps.length} step${pendingSave.steps.length === 1 ? '' : 's'}`;
+      recorderStopEl.hidden = true;
+      recorderNameFormEl.hidden = false;
+      recorderNameInputEl.value = '';
+      recorderNameInputEl.focus();
+      return;
+    }
+    recorderNameFormEl.hidden = true;
+    recorderStopEl.hidden = false;
+
+    if (activeRecording) {
+      recorderBarEl.hidden = false;
+      recorderTextEl.textContent = `Recording… ${activeRecording.steps.length} step${activeRecording.steps.length === 1 ? '' : 's'}`;
+      recorderStopEl.textContent = 'Stop';
+      recorderStopEl.onclick = stopRecording;
+    } else if (activeReplay) {
+      recorderBarEl.hidden = false;
+      const step = Math.min(activeReplay.stepIndex + 1, activeReplay.steps.length);
+      recorderTextEl.textContent = `Replaying "${activeReplay.label}" — step ${step}/${activeReplay.steps.length}`;
+      recorderStopEl.textContent = 'Cancel';
+      recorderStopEl.onclick = cancelReplay;
+    } else {
+      recorderBarEl.hidden = true;
+    }
+  }
+
+  // ---- startup ----
+
+  chrome.storage.local.get([RECENTS_KEY, CUSTOM_KEY, RECORDING_KEY, REPLAY_KEY], function (result) {
     recentIds = result[RECENTS_KEY] || [];
+    customShortcuts = result[CUSTOM_KEY] || [];
+
+    const recording = result[RECORDING_KEY];
+    if (recording && recording.active && recording.host === location.hostname) {
+      activeRecording = recording;
+      attachRecordingCapture();
+    }
+
+    const replay = result[REPLAY_KEY];
+    if (replay && replay.host === location.hostname) {
+      activeReplay = replay;
+      runReplayStep();
+    }
+
+    syncRecorderBarUI();
   });
 })();

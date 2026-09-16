@@ -1,34 +1,42 @@
 document.addEventListener('DOMContentLoaded', function () {
   const RECENTS_KEY = 'macifyRecentIds';
+  const CUSTOM_KEY = 'macifyCustomShortcuts';
+  const REPLAY_KEY = 'macifyReplay';
   const MAX_RECENTS = 4;
 
   const searchInput = document.getElementById('search-input');
   const resultsEl = document.getElementById('results');
   const emptyStateEl = document.getElementById('empty-state');
 
-  const allShortcuts = window.MACIFY_SHORTCUTS;
-  const shortcutsById = new Map(allShortcuts.map((s) => [s.id, s]));
+  const builtinShortcuts = window.MACIFY_SHORTCUTS;
 
+  let customShortcuts = [];
   let recentIds = [];
   let visible = [];
   let selectedIndex = 0;
+
+  function getAllShortcuts() {
+    return [...builtinShortcuts, ...customShortcuts];
+  }
 
   function shortcutFields(shortcut) {
     return [shortcut.label, shortcut.category, shortcut.description, ...shortcut.keywords];
   }
 
   function getRecents() {
-    return recentIds.map((id) => shortcutsById.get(id)).filter(Boolean);
+    const map = new Map(getAllShortcuts().map((s) => [s.id, s]));
+    return recentIds.map((id) => map.get(id)).filter(Boolean);
   }
 
   function computeVisible(query) {
+    const all = getAllShortcuts();
     if (!query.trim()) {
       const recents = getRecents();
       const recentIdSet = new Set(recents.map((s) => s.id));
-      const rest = allShortcuts.filter((s) => !recentIdSet.has(s.id));
+      const rest = all.filter((s) => !recentIdSet.has(s.id));
       return [...recents.map((s) => ({ ...s, section: 'Recent' })), ...rest.map((s) => ({ ...s, section: s.category }))];
     }
-    return window.MACIFY_FUZZY.filter(query, allShortcuts, shortcutFields).map((s) => ({ ...s, section: s.category }));
+    return window.MACIFY_FUZZY.filter(query, all, shortcutFields).map((s) => ({ ...s, section: s.category }));
   }
 
   function render() {
@@ -93,9 +101,31 @@ document.addEventListener('DOMContentLoaded', function () {
     recentIds = [shortcut.id, ...recentIds.filter((id) => id !== shortcut.id)].slice(0, MAX_RECENTS);
     chrome.storage.local.set({ [RECENTS_KEY]: recentIds });
 
+    if (shortcut.steps) {
+      // Recorded shortcuts have no real URL - navigate back to exactly
+      // where the recording began and let the content script's replay
+      // engine (storage-driven, so it survives the reload) re-click the
+      // recorded steps from there.
+      const replayState = {
+        shortcutId: shortcut.id,
+        host: shortcut.host,
+        label: shortcut.label,
+        steps: shortcut.steps,
+        stepIndex: 0
+      };
+      chrome.storage.local.set({ [REPLAY_KEY]: replayState }, function () {
+        goToTab(shortcut.startUrl);
+      });
+      return;
+    }
+
+    goToTab(shortcut.url);
+  }
+
+  function goToTab(url) {
     chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
       if (tabs[0]) {
-        chrome.tabs.update(tabs[0].id, { url: shortcut.url });
+        chrome.tabs.update(tabs[0].id, { url });
       }
       window.close();
     });
@@ -115,8 +145,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
-  chrome.storage.local.get([RECENTS_KEY], function (result) {
+  chrome.storage.local.get([RECENTS_KEY, CUSTOM_KEY], function (result) {
     recentIds = result[RECENTS_KEY] || [];
+    customShortcuts = result[CUSTOM_KEY] || [];
     render();
   });
 });
