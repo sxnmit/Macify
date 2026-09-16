@@ -18,49 +18,20 @@
       </div>
     </header>
 
-    <!-- Main Menu View -->
-    <div id="main-menu" class="popup-content view active">
-      <div class="section-title">What would you like to do?</div>
-      <div class="button-group">
-        <button id="shortcuts-btn" class="nav-button main-button">
-          <span class="button-icon">⌨️</span>
-          <span class="button-text">Shortcuts</span>
-          <span class="button-arrow">→</span>
-        </button>
-        <button id="visit-site-btn" class="nav-button main-button">
-          <span class="button-icon">🌐</span>
-          <span class="button-text">Visit Our Site</span>
-          <span class="button-arrow">→</span>
-        </button>
+    <div class="popup-content">
+      <div class="search-row">
+        <span class="search-icon">🔎</span>
+        <input id="search-input" class="search-input" type="text" placeholder="Search shortcuts…" autocomplete="off"
+          autofocus>
       </div>
-    </div>
 
-    <!-- Shortcuts View -->
-    <div id="shortcuts-view" class="popup-content view">
-      <div class="view-header">
-        <button id="back-btn" class="back-button">
-          <span class="back-arrow">←</span>
-          <span>Back</span>
-        </button>
-        <div class="section-title">Quick Navigation</div>
-      </div>
-      <div class="button-group">
-        <button id="job-board-btn" class="nav-button">
-          <span class="button-icon">💼</span>
-          <span class="button-text">Job Board</span>
-        </button>
-        <button id="events-btn" class="nav-button">
-          <span class="button-icon">📅</span>
-          <span class="button-text">Events</span>
-        </button>
-        <button id="engagement-opportunities-btn" class="nav-button">
-          <span class="button-icon">🌟</span>
-          <span class="button-text">Engagement Opportunities</span>
-        </button>
-      </div>
+      <div id="results" class="results" role="listbox" aria-label="Shortcuts"></div>
+      <div id="empty-state" class="empty-state" hidden>No shortcuts match your search.</div>
     </div>
   </div>
 
+  <script src="shortcuts.js"></script>
+  <script src="fuzzy.js"></script>
   <script src="popup.js"></script>
 </body>
 

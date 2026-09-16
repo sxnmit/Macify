@@ -1,18 +1,34 @@
 {
   "manifest_version": 3,
   "name": "Macify",
-  "version": "0.0.1",
-  "description": "Macify extension scaffold",
+  "version": "0.1.0",
+  "description": "Quick-jump shortcuts and an in-page command palette for McMaster's OSCARplus, Mosaic, and Avenue to Learn.",
   "permissions": [
-    "tabs"
+    "tabs",
+    "storage"
   ],
   "host_permissions": [
     "https://www.oscarplusmcmaster.ca/*",
-    "https://www.csprd.mcmaster.ca/*"
+    "https://oscarplusmcmaster.ca/*",
+    "https://www.csprd.mcmaster.ca/*",
+    "https://csprd.mcmaster.ca/*",
+    "https://mosaic.mcmaster.ca/*",
+    "https://avenue.mcmaster.ca/*"
   ],
-  "background": {
-    "service_worker": "background.js"
-  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.oscarplusmcmaster.ca/*",
+        "https://oscarplusmcmaster.ca/*",
+        "https://www.csprd.mcmaster.ca/*",
+        "https://csprd.mcmaster.ca/*",
+        "https://mosaic.mcmaster.ca/*",
+        "https://avenue.mcmaster.ca/*"
+      ],
+      "js": ["shortcuts.js", "fuzzy.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {

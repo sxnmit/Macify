@@ -1,78 +1,122 @@
-// Wait for DOM to be ready
 document.addEventListener('DOMContentLoaded', function () {
-  // Get view elements
-  const mainMenu = document.getElementById('main-menu');
-  const shortcutsView = document.getElementById('shortcuts-view');
+  const RECENTS_KEY = 'macifyRecentIds';
+  const MAX_RECENTS = 4;
 
-  // Main menu buttons
-  const shortcutsBtn = document.getElementById('shortcuts-btn');
-  const visitSiteBtn = document.getElementById('visit-site-btn');
-  const backBtn = document.getElementById('back-btn');
+  const searchInput = document.getElementById('search-input');
+  const resultsEl = document.getElementById('results');
+  const emptyStateEl = document.getElementById('empty-state');
 
-  // Show shortcuts view
-  if (shortcutsBtn) {
-    shortcutsBtn.addEventListener('click', function () {
-      mainMenu.classList.remove('active');
-      shortcutsView.classList.add('active');
-    });
+  const allShortcuts = window.MACIFY_SHORTCUTS;
+  const shortcutsById = new Map(allShortcuts.map((s) => [s.id, s]));
+
+  let recentIds = [];
+  let visible = [];
+  let selectedIndex = 0;
+
+  function shortcutFields(shortcut) {
+    return [shortcut.label, shortcut.category, shortcut.description, ...shortcut.keywords];
   }
 
-  // Show main menu (back button)
-  if (backBtn) {
-    backBtn.addEventListener('click', function () {
-      shortcutsView.classList.remove('active');
-      mainMenu.classList.add('active');
-    });
+  function getRecents() {
+    return recentIds.map((id) => shortcutsById.get(id)).filter(Boolean);
   }
 
-  // Visit Our Site button (placeholder)
-  if (visitSiteBtn) {
-    visitSiteBtn.addEventListener('click', function () {
-      // TODO: Add website URL
-      console.log('Visit Our Site clicked');
-      alert('Website coming soon!');
-    });
+  function computeVisible(query) {
+    if (!query.trim()) {
+      const recents = getRecents();
+      const recentIdSet = new Set(recents.map((s) => s.id));
+      const rest = allShortcuts.filter((s) => !recentIdSet.has(s.id));
+      return [...recents.map((s) => ({ ...s, section: 'Recent' })), ...rest.map((s) => ({ ...s, section: s.category }))];
+    }
+    return window.MACIFY_FUZZY.filter(query, allShortcuts, shortcutFields).map((s) => ({ ...s, section: s.category }));
   }
 
-  // Job Board button
-  const jobBoardBtn = document.getElementById('job-board-btn');
-  if (jobBoardBtn) {
-    jobBoardBtn.addEventListener('click', function () {
-      chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-        if (tabs[0]) {
-          chrome.tabs.update(tabs[0].id, {
-            url: 'https://www.oscarplusmcmaster.ca/myAccount/eng/coop/postings.htm'
-          });
-        }
+  function render() {
+    const query = searchInput.value;
+    visible = computeVisible(query);
+    selectedIndex = visible.length ? 0 : -1;
+    renderList();
+  }
+
+  function renderList() {
+    resultsEl.innerHTML = '';
+    emptyStateEl.hidden = visible.length !== 0;
+
+    let lastSection = null;
+    visible.forEach((shortcut, index) => {
+      if (shortcut.section !== lastSection) {
+        const heading = document.createElement('div');
+        heading.className = 'section-title';
+        heading.textContent = shortcut.section;
+        resultsEl.appendChild(heading);
+        lastSection = shortcut.section;
+      }
+
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'result-row' + (index === selectedIndex ? ' selected' : '');
+      row.setAttribute('role', 'option');
+      row.dataset.index = String(index);
+      row.innerHTML =
+        '<span class="result-text">' +
+        '<span class="result-label"></span>' +
+        '<span class="result-description"></span>' +
+        '</span>';
+      row.querySelector('.result-label').textContent = shortcut.label;
+      row.querySelector('.result-description').textContent = shortcut.description;
+
+      row.addEventListener('click', () => openShortcut(shortcut));
+      row.addEventListener('mouseenter', () => {
+        selectedIndex = index;
+        updateSelectionClasses();
       });
+
+      resultsEl.appendChild(row);
     });
   }
 
-  // Events button
-  const eventsBtn = document.getElementById('events-btn');
-  if (eventsBtn) {
-    eventsBtn.addEventListener('click', function () {
-      chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-        if (tabs[0]) {
-          chrome.tabs.update(tabs[0].id, {
-            url: 'https://www.oscarplusmcmaster.ca/myAccount/eng/engevents.htm'
-          });
-        }
-      });
+  function updateSelectionClasses() {
+    resultsEl.querySelectorAll('.result-row').forEach((row) => {
+      row.classList.toggle('selected', Number(row.dataset.index) === selectedIndex);
+    });
+    const selectedRow = resultsEl.querySelector('.result-row.selected');
+    if (selectedRow) selectedRow.scrollIntoView({ block: 'nearest' });
+  }
+
+  function moveSelection(delta) {
+    if (!visible.length) return;
+    selectedIndex = (selectedIndex + delta + visible.length) % visible.length;
+    updateSelectionClasses();
+  }
+
+  function openShortcut(shortcut) {
+    recentIds = [shortcut.id, ...recentIds.filter((id) => id !== shortcut.id)].slice(0, MAX_RECENTS);
+    chrome.storage.local.set({ [RECENTS_KEY]: recentIds });
+
+    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+      if (tabs[0]) {
+        chrome.tabs.update(tabs[0].id, { url: shortcut.url });
+      }
+      window.close();
     });
   }
 
-  // Engagement Opportunities button
-  const engagementOpportunitiesBtn = document.getElementById('engagement-opportunities-btn');
-  if (engagementOpportunitiesBtn) {
-    engagementOpportunitiesBtn.addEventListener('click', function () {
-      chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-        if (tabs[0]) {
-          chrome.tabs.update(tabs[0].id, {
-            url: 'https://www.oscarplusmcmaster.ca/myAccount/eng/enginvolved/expOpp.htm'
-          });
-        }
-      });
-    });
-  }
+  searchInput.addEventListener('input', render);
+  searchInput.addEventListener('keydown', function (event) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveSelection(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveSelection(-1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (selectedIndex >= 0) openShortcut(visible[selectedIndex]);
+    }
+  });
+
+  chrome.storage.local.get([RECENTS_KEY], function (result) {
+    recentIds = result[RECENTS_KEY] || [];
+    render();
+  });
 });
